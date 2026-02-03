@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Coffee NFT Shop</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js" type="text/javascript"></script>
+</head>
+<body style="font-family: sans-serif; text-align: center; padding-top: 50px;">
+    <h1>☕ Coffee NFT Shop</h1>
+    <button id="connectBtn">Connect Wallet</button>
+    <p id="status"></p>
+
+    <div id="shop" style="display:none; border: 1px solid #ccc; padding: 20px; width: 300px; margin: 0 auto;">
+        <h3>Buy Coffee NFT</h3>
+        <p>Price: 100 COFFEE</p>
+        <button onclick="approveTokens()">1. Approve Tokens</button>
+        <button onclick="buyNFT()">2. Buy NFT</button>
+    </div>
+
+    <script>
+        const tokenAddress = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+        const nftAddress = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
+
+        const tokenAbi = ["function approve(address spender, uint256 amount) public returns (bool)"];
+        const nftAbi = [
+            "function buyNFT(string memory _tokenURI) public",
+            "function balanceOf(address owner) view returns (uint256)",
+            "function tokenURI(uint256 tokenId) view returns (string memory)"
+        ];
+
+        let provider, signer, tokenContract, nftContract;
+
+        document.getElementById('connectBtn').onclick = async () => {
+            if (window.ethereum) {
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                await provider.send("eth_requestAccounts", []);
+                signer = provider.getSigner();
+                
+                tokenContract = new ethers.Contract(tokenAddress, tokenAbi, signer);
+                nftContract = new ethers.Contract(nftAddress, nftAbi, signer);
+
+                document.getElementById('shop').style.display = 'block';
+                document.getElementById('status').innerText = "Connected: " + await signer.getAddress();
+            }
+        };
+
+        async function approveTokens() {
+            const amount = ethers.utils.parseUnits("100", 18);
+            const tx = await tokenContract.approve(nftAddress, amount);
+            document.getElementById('status').innerText = "Approving...";
+            await tx.wait();
+            document.getElementById('status').innerText = "Approved! Now you can buy.";
+        }
+
+        async function buyNFT() {
+            const myTokenURI = "ipfs://bafkreig6zr55mearzjwdo7irfxsb22yrwgeiba4behwdvvxgdld4ae52na"; 
+            
+            try {
+                document.getElementById('status').innerText = "Подтвердите покупку в MetaMask...";
+                
+                const tx = await nftContract.buyNFT(myTokenURI);
+                
+                await tx.wait();
+                document.getElementById('status').innerText = "NFT куплен! Загружаю картинку...";
+                await showMyNFT();
+            } catch (e) {
+                console.error(e);
+                document.getElementById('status').innerText = "Ошибка: " + e.message;
+            }
+        }
+    </script>
+
+        <button onclick="checkMyNFTs()">Проверить мои NFT</button>
+    <p id="nftResult"></p>
+
+    <script>
+    async function checkMyNFTs() {
+        const address = await signer.getAddress();
+        const nftContractCheck = new ethers.Contract(nftAddress, ["function balanceOf(address) view returns (uint256)"], signer);
+        const balance = await nftContractCheck.balanceOf(address);
+        document.getElementById('nftResult').innerText = "У вас в кошельке NFT: " + balance.toString();
+    }
+    </script>
+
+    <script>
+        async function showMyNFT() {
+        try {
+            const address = await signer.getAddress();
+            const balance = await nftContract.balanceOf(address);
+            
+            if (balance > 0) {
+                const tokenId = balance - 1;
+                const tokenURI = await nftContract.tokenURI(tokenId);
+                
+                const gatewayURL = tokenURI.replace("ipfs://", "https://gateway.pinata.cloud/ipfs/");
+                
+                const response = await fetch(gatewayURL);
+                const metadata = await response.json();
+                
+                const imageUrl = metadata.image.replace("ipfs://", "https://gateway.pinata.cloud/ipfs/");
+
+
+                document.getElementById('nftName').innerText = metadata.name;
+                document.getElementById('nftImage').src = imageUrl;
+                document.getElementById('nftDisplay').style.display = 'block';
+            } else {
+                alert("У вас еще нет NFT!");
+            }
+        } catch (e) {
+            console.error("Ошибка при загрузке картинки:", e);
+        }
+    }
+    </script>
+
+    <div id="nftDisplay" style="margin-top: 20px; display: none;">
+        <h3>Твой купленный NFT:</h3>
+        <p id="nftName"></p>
+        <img id="nftImage" src="" style="width: 250px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
+    </div>
+</body>
+</html>
